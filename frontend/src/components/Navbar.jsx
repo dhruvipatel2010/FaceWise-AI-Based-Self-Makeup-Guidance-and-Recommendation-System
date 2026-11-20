@@ -1,10 +1,12 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../services/AuthContext'
+import { useCart } from '../services/CartContext'
 
 const pill = 'inline-flex min-h-11 items-center rounded-full px-6 text-sm font-semibold transition-all duration-200'
 
 export default function Navbar() {
   const { token, logout, role } = useAuth()
+  const { totalItems, setIsCartOpen } = useCart()
   const navigate = useNavigate()
 
   function handleLogout() {
@@ -53,8 +55,24 @@ export default function Navbar() {
           </nav>
         )}
 
-        {/* User Auth Buttons */}
-        <div className='flex items-center gap-3'>
+        {/* User Auth & Cart Buttons */}
+        <div className='flex items-center gap-2.5 sm:gap-3'>
+          {token && (
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className='relative inline-flex items-center gap-2 rounded-full border-2 border-plum/20 bg-white px-4 py-2 text-xs font-bold text-plum transition-all hover:border-rose hover:text-rose shadow-xs'
+              aria-label='Open Shopping Bag'
+            >
+              <span className='text-base'>🛍️</span>
+              <span className='hidden sm:inline'>Bag</span>
+              {totalItems > 0 && (
+                <span className='flex h-5 w-5 items-center justify-center rounded-full bg-rose text-[10px] font-bold text-white shadow-xs animate-in zoom-in'>
+                  {totalItems}
+                </span>
+              )}
+            </button>
+          )}
+
           {token ? (
             <button
               onClick={handleLogout}

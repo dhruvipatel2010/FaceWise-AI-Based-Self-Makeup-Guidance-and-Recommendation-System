@@ -1,6 +1,17 @@
+import { useState } from 'react'
+import { useCart } from '../services/CartContext'
+
 export default function ProductCard({ product }) {
+  const { addToCart } = useCart()
+  const [added, setAdded] = useState(false)
   const rating = product.rating || 4.8
   const reviews = product.reviews || 140
+
+  function handleAdd() {
+    addToCart(product, 1)
+    setAdded(true)
+    setTimeout(() => setAdded(false), 2000)
+  }
 
   return (
     <div className='group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-plum/10 bg-white p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-rose/40 hover:shadow-xl'>
@@ -53,17 +64,31 @@ export default function ProductCard({ product }) {
         <div className='mt-4 flex items-center justify-between border-t border-plum/5 pt-3'>
           <div>
             <span className='text-[10px] text-plum/50 uppercase font-semibold block'>Price</span>
-            <span className='font-display text-xl font-bold text-plum'>
+            <span className='font-display text-lg font-bold text-plum'>
               ₹{product.price.toLocaleString('en-IN')}
             </span>
           </div>
 
-          <button
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className='rounded-full bg-page px-4 py-2 text-xs font-bold text-plum transition-all duration-200 hover:bg-rose hover:text-white hover:shadow-md'
-          >
-            Try On ↑
-          </button>
+          <div className='flex items-center gap-1.5'>
+            <button
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className='rounded-full bg-page px-3 py-1.5 text-[11px] font-bold text-plum transition-all duration-200 hover:bg-plum hover:text-white'
+              title='Try on live in top camera scanner'
+            >
+              Try On ↑
+            </button>
+            <button
+              onClick={handleAdd}
+              className={
+                'rounded-full px-3.5 py-1.5 text-[11px] font-bold shadow-xs transition-all duration-200 ' +
+                (added
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-rose text-white hover:bg-rose/95 hover:shadow-md')
+              }
+            >
+              {added ? '✓ Added' : 'Add 🛒'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

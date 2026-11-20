@@ -1,6 +1,7 @@
 import { Outlet, Link } from 'react-router-dom'
 import Navbar from './Navbar'
 import AIChatBotPopup from './AIChatBotPopup'
+import CheckoutModal from './CheckoutModal'
 import { useAuth } from '../services/AuthContext'
 
 export default function Layout() {
@@ -17,6 +18,9 @@ export default function Layout() {
 
       {/* Floating AI Beauty Advisor Popup (Available when authenticated) */}
       {token && <AIChatBotPopup />}
+
+      {/* Global E-Commerce Checkout Drawer & Order Gateway */}
+      <CheckoutModal />
 
       {/* Aesthetic Luxury Beauty Footer (Full-Screen Responsive) */}
       <footer className='w-full border-t border-plum/10 bg-white py-10 mt-16'>

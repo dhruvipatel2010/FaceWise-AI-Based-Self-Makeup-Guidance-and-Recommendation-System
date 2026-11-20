@@ -3,8 +3,9 @@ import { FaceLandmarker, FilesetResolver, ImageSegmenter } from '@mediapipe/task
 import { getFaceShape } from '../faceShape'
 import { sampleTone } from '../makeupOverlay'
 import {
+  trimAndStyleRealHair,
   drawHaircut,
-  tintRealHair,
+  eraseRealHair,
   HAIR_COLORS_RGB,
   HAIRCUT_RECOMMENDATIONS,
   HAIR_COLOR_RECOMMENDATIONS,
@@ -36,6 +37,7 @@ export default function HairScanner({ onFaceShapeDetected }) {
   const lastShapeAt = useRef(0)
   const lastSegAt = useRef(0)
   const segMaskRef = useRef(null)
+  const lastLandmarksRef = useRef(null)
 
   const [active, setActive] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -46,30 +48,32 @@ export default function HairScanner({ onFaceShapeDetected }) {
   const [faceShape, setFaceShape] = useState(null)
   const [skinTone, setSkinTone] = useState('')
 
-  // Modes
-  const [tryOnCut, setTryOnCut] = useState(false) // Whether to overlay hairstyle cut
-  const [recolorHair, setRecolorHair] = useState(true) // Recolor real hair directly
+  // Styling Modes:
+  // 'real': 100% Real Hair Virtual Salon (trims & colors user's actual hair on camera, ZERO wig)
+  // 'ar': AR Hairstyle Silhouette (anatomically scaled photographic hair mesh with root shadow)
+  const [stylingMode, setStylingMode] = useState('real')
   const [selectedCut, setSelectedCut] = useState('Layered Bob')
   const [selectedColor, setSelectedColor] = useState('Chocolate')
+  const [eraseOldHair, setEraseOldHair] = useState(true)
 
   // Live adjustments
   const [hairScale, setHairScale] = useState(1.0)
   const [hairHeight, setHairHeight] = useState(0)
 
+  // Snapshot / Photo Mode
+  const [capturedPhoto, setCapturedPhoto] = useState(null)
+  const [showOriginal, setShowOriginal] = useState(false)
+
   // Refs for requestAnimationFrame loop
-  const tryOnCutRef = useRef(false)
-  const recolorHairRef = useRef(true)
+  const stylingModeRef = useRef('real')
   const selectedCutRef = useRef('Layered Bob')
   const selectedColorRef = useRef('Chocolate')
+  const eraseOldHairRef = useRef(true)
   const fitOptionsRef = useRef({ scaleMultiplier: 1.0, nudgeY: 0 })
 
   useEffect(() => {
-    tryOnCutRef.current = tryOnCut
-  }, [tryOnCut])
-
-  useEffect(() => {
-    recolorHairRef.current = recolorHair
-  }, [recolorHair])
+    stylingModeRef.current = stylingMode
+  }, [stylingMode])
 
   useEffect(() => {
     selectedCutRef.current = selectedCut
@@ -78,6 +82,10 @@ export default function HairScanner({ onFaceShapeDetected }) {
   useEffect(() => {
     selectedColorRef.current = selectedColor
   }, [selectedColor])
+
+  useEffect(() => {
+    eraseOldHairRef.current = eraseOldHair
+  }, [eraseOldHair])
 
   useEffect(() => {
     fitOptionsRef.current = { scaleMultiplier: hairScale, nudgeY: hairHeight }
@@ -93,6 +101,7 @@ export default function HairScanner({ onFaceShapeDetected }) {
     setError('')
     setLoading(true)
     setStatus('Loading AI facial models...')
+    setCapturedPhoto(null)
 
     try {
       if (!filesetRef.current) {
@@ -158,6 +167,7 @@ export default function HairScanner({ onFaceShapeDetected }) {
     setActive(false)
     setStatus('')
     segMaskRef.current = null
+    lastLandmarksRef.current = null
   }
 
   function loop() {
@@ -177,9 +187,9 @@ export default function HairScanner({ onFaceShapeDetected }) {
       // 1. Draw live camera feed
       ctx.drawImage(video, 0, 0, w, h)
 
-      // 2. Segment real hair for natural recoloring (every ~160ms)
+      // 2. Segment real hair for natural salon restyling (every ~140ms)
       const seg = segmenterRef.current
-      if (seg && now - lastSegAt.current > 160) {
+      if (seg && now - lastSegAt.current > 140) {
         lastSegAt.current = now
         try {
           const segResult = seg.segmentForVideo(video, now)
@@ -197,17 +207,11 @@ export default function HairScanner({ onFaceShapeDetected }) {
         }
       }
 
-      // 3. Real Hair Recolor directly onto live hair strands (NO WIG, 100% natural!)
-      if (recolorHairRef.current && segMaskRef.current && selectedColorRef.current !== 'Natural') {
-        const { data, width, height } = segMaskRef.current
-        tintRealHair(ctx, data, width, height, w, h, selectedColorRef.current)
-      }
-
-      // 4. Face Landmark Detection for Face Shape & Skin Tone analysis
+      // 3. Face Landmark Detection for Face Shape & Skin Tone analysis
       const result = landmarker.detectForVideo(video, now)
-      if (result.faceLandmarks?.length > 0) {
-        const lm = result.faceLandmarks[0]
-
+      const lm = result.faceLandmarks?.[0] || null
+      if (lm) {
+        lastLandmarksRef.current = lm
         if (now - lastShapeAt.current > 400) {
           lastShapeAt.current = now
           const s = getFaceShape(lm)
@@ -216,23 +220,84 @@ export default function HairScanner({ onFaceShapeDetected }) {
           setSkinTone(t)
           if (onFaceShapeDetected) onFaceShapeDetected({ shape: s.shape, tone: t })
         }
+      }
 
-        // 5. Draw Hairstyle Cut Overlay (with face-hole protection so face is NEVER covered)
-        if (tryOnCutRef.current && selectedCutRef.current) {
-          drawHaircut(
+      // 4. Hair Styling Execution
+      if (stylingModeRef.current === 'real') {
+        // ── MODE A: 100% REAL HAIR SALON ────────────────────────────────────
+        // Literally trims and colors user's actual hair on camera (NO WIG!)
+        if (segMaskRef.current) {
+          const { data, width, height } = segMaskRef.current
+          trimAndStyleRealHair(
             ctx,
-            lm,
+            data,
+            width,
+            height,
             w,
             h,
+            lm,
             selectedCutRef.current,
-            selectedColorRef.current,
-            fitOptionsRef.current
+            selectedColorRef.current
           )
         }
+      } else if (stylingModeRef.current === 'ar' && lm) {
+        // ── MODE B: AR PHOTOREALISTIC HAIRSTYLE FIT ─────────────────────────
+        // 1. Inpaint user's old long hair so it doesn't stick out from behind
+        if (eraseOldHairRef.current && segMaskRef.current) {
+          const { data, width, height } = segMaskRef.current
+          eraseRealHair(ctx, data, width, height, w, h, selectedCutRef.current, lm)
+        }
+
+        // 2. Render anatomically proportioned photographic hair with root shadow
+        drawHaircut(
+          ctx,
+          lm,
+          w,
+          h,
+          selectedCutRef.current,
+          selectedColorRef.current,
+          fitOptionsRef.current
+        )
       }
     }
 
     rafRef.current = requestAnimationFrame(loop)
+  }
+
+  // ── High-Res Photo Capture & AI Salon Snapshot ────────────────────────────
+  function capturePhoto() {
+    const video = videoRef.current
+    const canvas = canvasRef.current
+    if (!video || !canvas) return
+
+    const w = video.videoWidth
+    const h = video.videoHeight
+
+    // 1. Capture clean original photo (Before)
+    const origCanvas = document.createElement('canvas')
+    origCanvas.width = w
+    origCanvas.height = h
+    const octx = origCanvas.getContext('2d')
+    octx.drawImage(video, 0, 0, w, h)
+    const beforeDataUrl = origCanvas.toDataURL('image/jpeg', 0.95)
+
+    // 2. Capture styled photo (After)
+    const styledDataUrl = canvas.toDataURL('image/png')
+
+    setCapturedPhoto({
+      before: beforeDataUrl,
+      after: styledDataUrl,
+      w,
+      h,
+    })
+
+    // Stop video stream to freeze frame cleanly
+    stopCamera()
+  }
+
+  function resumeCamera() {
+    setCapturedPhoto(null)
+    startCamera()
   }
 
   useEffect(() => {
@@ -241,22 +306,27 @@ export default function HairScanner({ onFaceShapeDetected }) {
 
   return (
     <div className='overflow-hidden rounded-3xl border border-plum/10 bg-white p-6 shadow-sm'>
-      {/* ── Header (Identical design to Skincare & Makeup) ────────── */}
+      {/* ── Studio Header ────────────────────────────────────────── */}
       <div className='flex flex-wrap items-center justify-between gap-4'>
         <div>
-          <span className='rounded-full bg-rose/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-rose'>
-            AI Camera Haircut & Color Studio
-          </span>
+          <div className='flex items-center gap-2'>
+            <span className='rounded-full bg-rose/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-rose'>
+              AI Camera Haircut & Color Studio
+            </span>
+            <span className='rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800'>
+              ✓ Realistic Hair Engine 4.0
+            </span>
+          </div>
           <h2 className='mt-2 font-display text-2xl font-bold text-plum'>
             Live Facial Structure Haircut & Color AI Guidance
           </h2>
           <p className='text-sm text-plum/70'>
-            Real-time camera analysis of your face shape & skin tone. Recolor your actual hair naturally or preview AI-recommended haircuts.
+            Real-time camera analysis of your face shape & skin tone. Trims your actual hair naturally or fits photographic salon cuts with zero wig effect.
           </p>
         </div>
 
         <div>
-          {!active ? (
+          {!active && !capturedPhoto ? (
             <button
               onClick={startCamera}
               disabled={loading}
@@ -264,25 +334,31 @@ export default function HairScanner({ onFaceShapeDetected }) {
             >
               {loading ? (status || 'Starting Camera...') : '📸 Start Live Hair Scan'}
             </button>
+          ) : capturedPhoto ? (
+            <div className='flex items-center gap-2'>
+              <button
+                onClick={resumeCamera}
+                className='min-h-10 rounded-full bg-rose px-5 text-xs font-bold text-white shadow-xs transition hover:opacity-90'
+              >
+                🔄 Retake / Live Camera
+              </button>
+              <a
+                href={capturedPhoto.after}
+                download={`facewise-${selectedCut.toLowerCase().replace(/\s+/g, '-')}.png`}
+                className='min-h-10 inline-flex items-center rounded-full border border-plum/30 bg-page px-4 text-xs font-semibold text-plum hover:bg-plum hover:text-white transition'
+              >
+                💾 Save Photo
+              </a>
+            </div>
           ) : (
             <div className='flex flex-wrap items-center gap-2'>
+              {/* Snapshot Button */}
               <button
-                onClick={() => setRecolorHair(!recolorHair)}
-                className={
-                  'min-h-10 rounded-full px-4 text-xs font-semibold transition ' +
-                  (recolorHair ? 'bg-rose text-white shadow-xs' : 'border border-plum/20 bg-page text-plum')
-                }
+                onClick={capturePhoto}
+                className='min-h-10 rounded-full bg-plum px-4 text-xs font-bold text-white shadow-xs transition hover:bg-plum/90'
+                title='Take a still high-resolution photo with this haircut'
               >
-                {recolorHair ? '✓ Hair Color ON' : 'Hair Color OFF'}
-              </button>
-              <button
-                onClick={() => setTryOnCut(!tryOnCut)}
-                className={
-                  'min-h-10 rounded-full px-4 text-xs font-semibold transition ' +
-                  (tryOnCut ? 'bg-plum text-white shadow-xs' : 'border border-plum/20 bg-page text-plum')
-                }
-              >
-                {tryOnCut ? '✓ Haircut Cut ON' : '+ Hairstyle Cut'}
+                📸 Take Salon Photo
               </button>
               <button
                 onClick={stopCamera}
@@ -300,21 +376,54 @@ export default function HairScanner({ onFaceShapeDetected }) {
 
       {/* ── Camera Viewport & AI Guidance Grid ──────────────────────── */}
       <div className='mt-6 grid gap-6 md:grid-cols-12'>
-        {/* Left: Camera Viewport (md:col-span-7) */}
+        {/* Left: Camera / Photo Viewport (md:col-span-7) */}
         <div className='relative aspect-video w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'>
+          {/* Live Video Elements */}
           <video
             ref={videoRef}
             playsInline
             muted
-            className={'h-full w-full -scale-x-100 object-cover ' + (!active ? 'hidden' : 'block')}
+            className={'h-full w-full -scale-x-100 object-cover ' + (!active || capturedPhoto ? 'hidden' : 'block')}
           />
           <canvas
             ref={canvasRef}
-            className={'pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-cover ' + (!active ? 'hidden' : 'block')}
+            className={'pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-cover ' + (!active || capturedPhoto ? 'hidden' : 'block')}
           />
 
+          {/* Captured Snapshot Display Mode */}
+          {capturedPhoto && (
+            <div className='relative h-full w-full'>
+              <img
+                src={showOriginal ? capturedPhoto.before : capturedPhoto.after}
+                alt='Salon Makeover'
+                className='h-full w-full object-cover -scale-x-100 transition-all duration-300'
+              />
+
+              {/* Before/After Toggle Pill */}
+              <div className='absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center rounded-full bg-plum/90 p-1 text-xs font-bold text-white shadow-lg backdrop-blur'>
+                <button
+                  onClick={() => setShowOriginal(false)}
+                  className={'rounded-full px-4 py-1.5 transition ' + (!showOriginal ? 'bg-rose text-white shadow-xs' : 'text-white/70 hover:text-white')}
+                >
+                  ✨ AI Haircut (After)
+                </button>
+                <button
+                  onClick={() => setShowOriginal(true)}
+                  className={'rounded-full px-4 py-1.5 transition ' + (showOriginal ? 'bg-white text-plum shadow-xs' : 'text-white/70 hover:text-white')}
+                >
+                  Original (Before)
+                </button>
+              </div>
+
+              {/* Top Banner */}
+              <div className='absolute top-3 left-3 rounded-full bg-plum/85 px-3.5 py-1 text-[11px] font-bold text-white backdrop-blur'>
+                📸 High-Res Salon Snapshot · {selectedCut} · {selectedColor}
+              </div>
+            </div>
+          )}
+
           {/* Camera Off Placeholder */}
-          {!active && (
+          {!active && !capturedPhoto && (
             <div className='flex h-full w-full flex-col items-center justify-center p-6 text-center text-plum/60'>
               <div className='flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm'>
                 <span className='text-2xl'>💇‍♀️</span>
@@ -327,23 +436,21 @@ export default function HairScanner({ onFaceShapeDetected }) {
           )}
 
           {/* Live Detected Info Pill */}
-          {active && faceShape && (
+          {active && faceShape && !capturedPhoto && (
             <div className='absolute bottom-3 left-3 rounded-full bg-plum/85 px-4 py-1.5 text-xs font-semibold text-white backdrop-blur shadow-sm'>
               Detected: {faceShape.shape} Face ({faceShape.ratio}) · {skinTone || 'Medium'} Tone
             </div>
           )}
 
           {/* Active Mode Tag */}
-          {active && (
+          {active && !capturedPhoto && (
             <div className='absolute top-3 right-3 flex gap-1.5'>
-              {recolorHair && (
+              <span className={'rounded-full px-3 py-1 text-[11px] font-bold text-white shadow-xs backdrop-blur ' + (stylingMode === 'real' ? 'bg-emerald-600/90' : 'bg-plum/90')}>
+                {stylingMode === 'real' ? '💇‍♀️ Real Hair Salon' : '✨ AR Cut Fit'}
+              </span>
+              {selectedColor !== 'Natural' && (
                 <span className='rounded-full bg-rose/90 px-3 py-1 text-[11px] font-bold text-white shadow-xs backdrop-blur'>
-                  Color: {selectedColor}
-                </span>
-              )}
-              {tryOnCut && (
-                <span className='rounded-full bg-plum/90 px-3 py-1 text-[11px] font-bold text-white shadow-xs backdrop-blur'>
-                  Cut: {selectedCut}
+                  {selectedColor}
                 </span>
               )}
             </div>
@@ -353,15 +460,43 @@ export default function HairScanner({ onFaceShapeDetected }) {
         {/* Right: AI Guidance & Controls Panel (md:col-span-5) */}
         <div className='flex flex-col justify-between rounded-2xl border border-plum/10 bg-page p-5 md:col-span-5'>
           <div>
-            <h3 className='font-display text-base font-bold text-plum'>Facial Structure & Tone Diagnostics</h3>
+            {/* ── Mode Selector: Real Hair Salon vs AR Silhouette ──── */}
+            <div className='rounded-2xl bg-white p-1.5 border border-plum/10 shadow-2xs'>
+              <div className='grid grid-cols-2 gap-1'>
+                <button
+                  onClick={() => setStylingMode('real')}
+                  className={
+                    'rounded-xl py-2 px-3 text-xs font-bold transition flex flex-col items-center justify-center text-center ' +
+                    (stylingMode === 'real'
+                      ? 'bg-rose text-white shadow-xs'
+                      : 'text-plum/70 hover:bg-page hover:text-plum')
+                  }
+                >
+                  <span className='text-sm'>💇‍♀️ Real Hair Salon</span>
+                  <span className='text-[10px] font-normal opacity-85 mt-0.5'>100% Real Hair (Zero Wig)</span>
+                </button>
+                <button
+                  onClick={() => setStylingMode('ar')}
+                  className={
+                    'rounded-xl py-2 px-3 text-xs font-bold transition flex flex-col items-center justify-center text-center ' +
+                    (stylingMode === 'ar'
+                      ? 'bg-plum text-white shadow-xs'
+                      : 'text-plum/70 hover:bg-page hover:text-plum')
+                  }
+                >
+                  <span className='text-sm'>✨ AR Hairstyle Fit</span>
+                  <span className='text-[10px] font-normal opacity-85 mt-0.5'>Photographic Salon Styles</span>
+                </button>
+              </div>
+            </div>
 
             {/* Metric summary boxes */}
-            <div className='mt-3 grid grid-cols-2 gap-2 text-xs'>
-              <div className='rounded-xl bg-white p-2.5 shadow-xs'>
+            <div className='mt-3.5 grid grid-cols-2 gap-2 text-xs'>
+              <div className='rounded-xl bg-white p-2.5 shadow-2xs'>
                 <span className='text-plum/60 block text-[11px]'>Face Structure:</span>
                 <span className='font-bold text-rose text-sm'>{faceShape?.shape || (active ? 'Analyzing...' : 'Ready to scan')}</span>
               </div>
-              <div className='rounded-xl bg-white p-2.5 shadow-xs'>
+              <div className='rounded-xl bg-white p-2.5 shadow-2xs'>
                 <span className='text-plum/60 block text-[11px]'>Complexion Tone:</span>
                 <span className='font-bold text-plum text-sm'>{skinTone || (active ? 'Detecting...' : 'Ready to scan')}</span>
               </div>
@@ -388,10 +523,7 @@ export default function HairScanner({ onFaceShapeDetected }) {
                   return (
                     <button
                       key={style.id}
-                      onClick={() => {
-                        setSelectedCut(style.name)
-                        setTryOnCut(true)
-                      }}
+                      onClick={() => setSelectedCut(style.name)}
                       className={
                         'rounded-full px-3 py-1 text-xs font-semibold transition flex items-center gap-1 ' +
                         (isSelected
@@ -410,12 +542,12 @@ export default function HairScanner({ onFaceShapeDetected }) {
             </div>
 
             {/* AI Hair Color Recommendations for this Skin Tone */}
-            <div className='mt-5'>
+            <div className='mt-4'>
               <div className='flex items-center justify-between'>
                 <h4 className='font-display text-xs font-bold text-plum'>
-                  Recolor Real Hair ({currentToneKey} Tone):
+                  Salon Hair Color ({currentToneKey} Tone):
                 </h4>
-                <span className='text-[10px] font-bold text-plum/60'>Natural Hair Tint</span>
+                <span className='text-[10px] font-bold text-plum/60'>Realistic Strand Dye</span>
               </div>
               <p className='text-[11px] text-plum/70 mt-1 leading-snug'>{colorRec.advice}</p>
 
@@ -428,10 +560,7 @@ export default function HairScanner({ onFaceShapeDetected }) {
                   return (
                     <button
                       key={cName}
-                      onClick={() => {
-                        setSelectedColor(cName)
-                        setRecolorHair(true)
-                      }}
+                      onClick={() => setSelectedColor(cName)}
                       className={
                         'rounded-full px-3 py-1 text-xs font-semibold transition flex items-center gap-1 ' +
                         (isSelected
@@ -449,17 +578,28 @@ export default function HairScanner({ onFaceShapeDetected }) {
               </div>
             </div>
 
-            {/* Fine-Tuning Sliders (when Hairstyle Cut is active) */}
-            {tryOnCut && (
-              <div className='mt-4 rounded-xl bg-white p-3 border border-plum/10 text-xs'>
-                <span className='font-bold text-plum block mb-2 text-[11px]'>Hairstyle Framing Adjustments:</span>
+            {/* Fine-Tuning Options for AR Hairstyle Fit */}
+            {stylingMode === 'ar' && (
+              <div className='mt-3.5 rounded-xl bg-white p-3 border border-plum/10 text-xs shadow-2xs'>
+                <div className='flex items-center justify-between mb-2'>
+                  <span className='font-bold text-plum text-[11px]'>Hairstyle Fit Controls:</span>
+                  <label className='inline-flex items-center gap-1.5 cursor-pointer text-[10px] font-semibold text-plum/70'>
+                    <input
+                      type='checkbox'
+                      checked={eraseOldHair}
+                      onChange={(e) => setEraseOldHair(e.target.checked)}
+                      className='accent-rose cursor-pointer'
+                    />
+                    Hide Old Hair Underneath
+                  </label>
+                </div>
                 <div className='grid grid-cols-2 gap-3'>
                   <div>
                     <span className='text-[10px] text-plum/60 block'>Hairline Position</span>
                     <input
                       type='range'
-                      min='-40'
-                      max='40'
+                      min='-30'
+                      max='30'
                       value={hairHeight}
                       onChange={(e) => setHairHeight(parseInt(e.target.value))}
                       className='w-full accent-rose cursor-pointer'
@@ -469,8 +609,8 @@ export default function HairScanner({ onFaceShapeDetected }) {
                     <span className='text-[10px] text-plum/60 block'>Hair Volume</span>
                     <input
                       type='range'
-                      min='0.80'
-                      max='1.30'
+                      min='0.85'
+                      max='1.25'
                       step='0.01'
                       value={hairScale}
                       onChange={(e) => setHairScale(parseFloat(e.target.value))}
