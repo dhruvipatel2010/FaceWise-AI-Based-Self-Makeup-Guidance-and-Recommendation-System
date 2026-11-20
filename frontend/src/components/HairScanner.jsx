@@ -529,8 +529,8 @@ export default function HairScanner({ onFaceShapeDetected }) {
                         (isSelected
                           ? 'bg-plum text-white shadow-xs'
                           : isRecommended
-                          ? 'border-2 border-rose/60 bg-rose/5 text-rose hover:bg-rose/10'
-                          : 'border border-plum/20 bg-white hover:border-plum text-plum/80')
+                            ? 'border-2 border-rose/60 bg-rose/5 text-rose hover:bg-rose/10'
+                            : 'border border-plum/20 bg-white hover:border-plum text-plum/80')
                       }
                     >
                       {isRecommended && <span className='text-[10px]'>⭐</span>}
@@ -566,8 +566,8 @@ export default function HairScanner({ onFaceShapeDetected }) {
                         (isSelected
                           ? 'bg-rose text-white shadow-xs'
                           : isRec
-                          ? 'border border-rose bg-white text-rose font-bold'
-                          : 'border border-plum/20 bg-white hover:border-rose text-plum/80')
+                            ? 'border border-rose bg-white text-rose font-bold'
+                            : 'border border-plum/20 bg-white hover:border-rose text-plum/80')
                       }
                     >
                       {isRec && <span className='text-[9px]'>✦</span>}
