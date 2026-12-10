@@ -9,7 +9,7 @@ export default function Makeup() {
     <CategoryPage
       category='makeup'
       title='Makeup'
-      intro='Live camera skin tone detection, personalized shade matching, and real-time virtual try-on for lipstick and blush directly on your camera.'
+      intro='Choose your occasion (Wedding, Date Night, Party, Office, Festive) and let our Machine Learning & Deep Learning models scan your face shape and skin tone to apply tailored makeup shades, contours, and Kaggle-matched cosmetic picks.'
       scanner={<MakeupScanner onDetected={setDetected} />}
       detectedInfo={detected}
     />

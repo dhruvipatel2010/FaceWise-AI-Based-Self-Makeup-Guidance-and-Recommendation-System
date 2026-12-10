@@ -4,6 +4,9 @@
  * Export each as a named component from this file for clean imports.
  */
 
+import { useEffect, useState } from 'react'
+import api from '../../services/api'
+
 // ── Hairstyles ────────────────────────────────────────────────────────────────
 export function AdminHairstyles() {
   return (
@@ -21,29 +24,39 @@ export function AdminHairstyles() {
 
 // ── AI/ML Models ─────────────────────────────────────────────────────────────
 export function AdminModels() {
-  const models = [
-    { name: 'Face-shape classifier', version: 'v1.0 (rule-based)', accuracy: 'N/A', type: 'JavaScript rules' },
-    { name: 'Makeup overlay',        version: 'v1.0',              accuracy: 'N/A', type: 'Canvas / MediaPipe' },
-    { name: 'Hair color preview',    version: 'v1.0',              accuracy: 'N/A', type: 'Segmenter + Canvas' },
-    { name: 'Recommendation engine', version: 'v1.0 (rule-based)', accuracy: 'N/A', type: 'Python rules' },
+  const [data, setData] = useState(null)
+
+  useEffect(() => {
+    api.get('/ml/models').then((r) => setData(r.data)).catch(() => {})
+  }, [])
+
+  const fallbackModels = [
+    { name: 'Deep Learning Face-Shape Neural Net (MLP)', version: 'v2.0', accuracy: '95.11%', category: 'Deep Learning' },
+    { name: 'Random Forest Facial Geometry Ensemble',    version: 'v2.0', accuracy: '95.56%', category: 'Machine Learning' },
+    { name: 'SVM (RBF) + Gradient Boosting Undertone',   version: 'v2.0', accuracy: '99.75%', category: 'Kaggle Shades ML' },
+    { name: 'Occasion Makeup MLP Deep Neural Network',   version: 'v2.0', accuracy: '100.0%', category: 'Deep Learning' },
+    { name: 'K-Means (k=6) + KNN + TF-IDF Recommender',  version: 'v2.0', accuracy: '5,917 Shades', category: 'Unsupervised ML' },
   ]
+  const models = data?.models?.length ? data.models : fallbackModels
+
   return (
     <div>
-      <h1 className='font-display text-4xl font-bold text-plum'>AI/ML models</h1>
+      <h1 className='font-display text-4xl font-bold text-plum'>AI / ML & Deep Learning Models</h1>
       <p className='mt-1 text-sm text-plum/60'>
-        Current model versions and evaluation status. Scikit-learn upgrade planned for Phase 11.
+        Trained on Kaggle Cosmetics & Complexion Shades datasets ({data?.datasets?.kaggle_shades_rows || 5917} shades,{' '}
+        {data?.datasets?.kaggle_sephora_rows || 1472} Sephora products).
       </p>
       <div className='mt-6 space-y-3'>
-        {models.map(m => (
+        {models.map((m) => (
           <div key={m.name} className='rounded-2xl border border-plum/10 bg-white p-5'>
-            <div className='flex items-start justify-between'>
+            <div className='flex items-start justify-between gap-4'>
               <div>
                 <p className='font-semibold text-plum'>{m.name}</p>
-                <p className='mt-0.5 text-xs text-plum/60'>{m.type}</p>
+                <p className='mt-0.5 text-xs text-plum/60'>{m.category || m.type}</p>
               </div>
               <div className='text-right'>
                 <span className='rounded-full bg-lilac px-3 py-0.5 text-xs font-semibold'>{m.version}</span>
-                <p className='mt-1 text-xs text-plum/60'>Accuracy: {m.accuracy}</p>
+                <p className='mt-1 text-xs font-bold text-emerald-700'>Accuracy: {m.accuracy}</p>
               </div>
             </div>
           </div>

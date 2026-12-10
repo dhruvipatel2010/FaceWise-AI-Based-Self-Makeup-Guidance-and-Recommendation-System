@@ -1,0 +1,51 @@
+{
+  "trained_at": "2026-12-10T09:56:10.648146+00:00",
+  "datasets": {
+    "kaggle_shades_rows": 5917,
+    "kaggle_sephora_rows": 1472,
+    "face_geometry_rows": 2250,
+    "occasion_training_rows": 4860
+  },
+  "models": [
+    {
+      "id": "mlp_face_dl",
+      "name": "Deep Learning Face-Shape Neural Net (MLP 128-64-32)",
+      "category": "Deep Learning",
+      "version": "v2.0",
+      "accuracy": "95.11%",
+      "f1_score": 0.9511
+    },
+    {
+      "id": "rf_face_ml",
+      "name": "Random Forest Facial Geometry Ensemble (150 Trees)",
+      "category": "Machine Learning",
+      "version": "v2.0",
+      "accuracy": "95.56%",
+      "f1_score": 0.9558
+    },
+    {
+      "id": "svc_tone_ml",
+      "name": "SVM (RBF Kernel) + Gradient Boosting Undertone Classifier",
+      "category": "Machine Learning",
+      "version": "v2.0 (Kaggle Shades)",
+      "accuracy": "99.75% / 98.82%",
+      "f1_score": 0.9928
+    },
+    {
+      "id": "mlp_occasion_dl",
+      "name": "Deep Learning Occasion Look Archetype Network (MLP)",
+      "category": "Deep Learning",
+      "version": "v2.0",
+      "accuracy": "100.00%",
+      "f1_score": 1.0
+    },
+    {
+      "id": "knn_kmeans_kaggle",
+      "name": "K-Means Color Clustering + KNN / TF-IDF Recommender",
+      "category": "Unsupervised & Recommender ML",
+      "version": "v2.0 (5,932 Kaggle Shades)",
+      "accuracy": "Cosine / Euclidean Match",
+      "f1_score": 1.0
+    }
+  ]
+}

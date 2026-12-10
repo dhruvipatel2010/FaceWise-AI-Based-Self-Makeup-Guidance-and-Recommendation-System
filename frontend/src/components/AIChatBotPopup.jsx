@@ -102,29 +102,29 @@ function analyzeAndGenerateResponse(userText, context, currentPath) {
   const isTooShort = text.length < 3
   const isGreeting = /^(hi|hello|hey|namaste|hola|yo|sup|hii|helo)$/i.test(text)
   const isNonsense = /^([a-z])\1{2,}$|^(asdf|qwer|xyz|test|abc|kuch bhi|kya|hmmm|ok|okay|fine)$/i.test(text)
-  const hasNoKeywords = !/(hair|cut|face|round|oval|square|heart|oblong|skin|tone|fair|light|medium|deep|dark|wheatish|oily|dry|acne|makeup|lip|blush|routine|serum|color|colour)/i.test(text)
+  const hasNoKeywords = !/(hair|cut|face|round|oval|square|heart|oblong|skin|tone|fair|light|medium|deep|dark|wheatish|oily|dry|acne|makeup|lip|blush|routine|serum|color|colour|wedding|bridal|date|party|office|formal|casual|festive|diwali|haldi|sangeet|occasion)/i.test(text)
 
   if ((isTooShort || isGreeting || isNonsense || hasNoKeywords) && !context.awaitingDetail) {
     let sectionGreeting = 'I am your personal AI Beauty & Grooming Advisor at FaceWise!'
     if (currentPath.includes('hair')) sectionGreeting = 'Welcome to the Hair Studio! I can recommend the most flattering haircuts and hair colors tailored to your face shape and skin tone.'
-    if (currentPath.includes('makeup')) sectionGreeting = 'Welcome to the Makeup Studio! I can suggest the exact lipstick shades, blush placement, and contour techniques for your features.'
+    if (currentPath.includes('makeup')) sectionGreeting = 'Welcome to the Occasion & Makeup Studio! Tell me your occasion (Wedding, Date Night, Party, Office, Festive) + face shape/skin tone for ML-matched looks.'
     if (currentPath.includes('skincare')) sectionGreeting = 'Welcome to Skin Diagnostics! I can craft a customized morning and evening skincare regimen for your skin type.'
 
     return {
-      message: `${isGreeting ? 'Hello gorgeous! ✨' : 'I didn’t catch all the details!'} ${sectionGreeting}\n\nTo give you the most accurate personalized recommendation, please tell me your details (e.g. "Round face, medium skin tone, oily skin") or tap any topic below:`,
+      message: `${isGreeting ? 'Hello gorgeous! ✨' : 'I didn’t catch all the details!'} ${sectionGreeting}\n\nTo give you the most accurate personalized recommendation, please tell me your occasion & details (e.g. "Wedding makeup for Round face, medium skin") or tap any topic below:`,
       suggestions: [
+        '💍 Wedding Makeup for Round Face',
+        '💕 Date Night Makeup for Medium Skin',
+        '🎉 Party Makeup Tips',
         '💇‍♀️ Haircut for Round Face',
-        '💇‍♂️ Best Haircut for Oval Face',
         '💄 Lipstick for Medium Skin Tone',
         '🧴 Skincare Routine for Oily & Acne Skin',
-        '🎨 Hair Color for Warm Undertones',
-        '📐 How do I find my Face Shape?',
       ],
       updatedContext: { awaitingDetail: true },
     }
   }
 
-  // 2. Extract Details
+  // 2. Extract Details (Face Shape, Skin Tone, Skin Type, Occasion)
   let detectedShape = context.faceShape || null
   if (text.includes('round')) detectedShape = 'round'
   else if (text.includes('oval')) detectedShape = 'oval'
@@ -144,9 +144,17 @@ function analyzeAndGenerateResponse(userText, context, currentPath) {
   else if (text.includes('acne') || text.includes('pimple')) detectedSkin = 'acne'
   else if (text.includes('aging') || text.includes('wrinkle') || text.includes('fine line')) detectedSkin = 'aging'
 
-  const wantsHair = text.includes('hair') || text.includes('cut') || text.includes('color') || text.includes('colour') || currentPath.includes('hair')
-  const wantsMakeup = text.includes('makeup') || text.includes('lip') || text.includes('blush') || text.includes('shade') || currentPath.includes('makeup')
-  const wantsSkincare = text.includes('skin') || text.includes('routine') || text.includes('serum') || text.includes('cream') || text.includes('acne') || currentPath.includes('skincare')
+  let detectedOccasion = context.occasion || null
+  if (text.includes('wedding') || text.includes('bridal') || text.includes('haldi') || text.includes('sangeet') || text.includes('shaadi')) detectedOccasion = 'wedding'
+  else if (text.includes('date') || text.includes('romantic')) detectedOccasion = 'date'
+  else if (text.includes('party') || text.includes('club') || text.includes('cocktail')) detectedOccasion = 'party'
+  else if (text.includes('office') || text.includes('formal') || text.includes('work') || text.includes('interview')) detectedOccasion = 'office'
+  else if (text.includes('festive') || text.includes('diwali') || text.includes('ethnic') || text.includes('traditional')) detectedOccasion = 'festive'
+  else if (text.includes('casual') || text.includes('everyday') || text.includes('daily') || text.includes('college')) detectedOccasion = 'casual'
+
+  const wantsHair = text.includes('hair') || text.includes('cut') || text.includes('color') || text.includes('colour') || (currentPath.includes('hair') && !detectedOccasion)
+  const wantsMakeup = Boolean(detectedOccasion) || text.includes('makeup') || text.includes('lip') || text.includes('blush') || text.includes('shade') || currentPath.includes('makeup')
+  const wantsSkincare = text.includes('skin') || text.includes('routine') || text.includes('serum') || text.includes('cream') || text.includes('acne') || (currentPath.includes('skincare') && !detectedOccasion)
 
   // Construct comprehensive answer
   let answerParts = []
@@ -167,14 +175,23 @@ function analyzeAndGenerateResponse(userText, context, currentPath) {
     )
   }
 
-  // MAKEUP RECOMMENDATION
+  // MAKEUP RECOMMENDATION (Occasion + Face Shape + Skin Tone)
   if (wantsMakeup || (!wantsHair && !wantsSkincare)) {
     const tone = detectedTone || 'medium'
     const shape = detectedShape || 'oval'
     const makeupData = MAKEUP_KNOWLEDGE[tone]
+    const occNote = {
+      wedding: '💍 **Wedding / Bridal Glam**: Champagne/Bronze shimmer lid + Winged liner + Long-wear Matte Crimson/Plum lip + Sculpted cheekbones.',
+      date: '💕 **Date Night Soft-Glam**: Glass-gloss Berry/Rose lip + Soft shimmering rose-gold lid + Dewy cheekbone highlight.',
+      party: '🎉 **Party & Club Editorial**: Smoky Plum/Copper cut-crease + Sharp Winged liner + High-beam highlighter + Bold Ruby/Plum lip.',
+      office: '💼 **Office & Formal Polish**: Clean Soft Taupe lid + Thin Tightline liner + Matte Warm Nude/Mauve lip.',
+      festive: '🪔 **Festive & Ethnic Radiance**: Gold/Copper shimmer lid + Deep Kajal waterline + Vibrant Crimson/Terracotta lip.',
+      casual: '☀️ **Everyday Dewy Skin**: Light Peach/Mauve satin lip tint + Soft airy blush bloom.',
+    }
 
     answerParts.push(
-      `💄 **AI Makeup Match for ${tone.toUpperCase()} Tone & ${shape.toUpperCase()} Face**:\n` +
+      `💄 **AI Makeup Match (${(detectedOccasion || 'Signature').toUpperCase()} · ${tone.toUpperCase()} Tone · ${shape.toUpperCase()} Face)**:\n` +
+      (detectedOccasion ? `• ${occNote[detectedOccasion]}\n` : '') +
       `• **Lipstick Shades**: ${makeupData.lip.join(', ')}\n` +
       `• **Blush Technique**: ${makeupData.blush}\n` +
       `• **Contour Strategy**: ${makeupData.contour}`
@@ -211,15 +228,16 @@ function analyzeAndGenerateResponse(userText, context, currentPath) {
   return {
     message: answerParts.join('\n\n'),
     suggestions: [
+      `Wedding makeup for ${detectedShape || 'Oval'} face`,
+      `Date night look for ${detectedTone || 'Medium'} skin`,
       `What haircut suits my ${detectedShape || 'face'}?`,
-      `Best lipstick for ${detectedTone || 'my'} skin`,
       `Skincare routine for ${detectedSkin || 'glowing'} skin`,
-      `Try on haircuts on live camera`,
     ],
     updatedContext: {
       faceShape: detectedShape,
       skinTone: detectedTone,
       skinType: detectedSkin,
+      occasion: detectedOccasion,
       awaitingDetail: false,
     },
   }
