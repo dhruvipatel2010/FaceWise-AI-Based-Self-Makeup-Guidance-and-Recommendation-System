@@ -1,7 +1,41 @@
 import api from './api'
 
-const STORAGE_KEY = 'facewise_saved_looks'
+const STORAGE_PREFIX = 'facewise_saved_looks'
 const MAX_LOCAL_LOOKS = 12
+
+/**
+ * Extract unique user ID (`sub`) from stored JWT token so every user's
+ * saved photos, orders, and cart stay strictly isolated on shared browsers.
+ */
+export function getCurrentUserIdFromToken() {
+  try {
+    const token = localStorage.getItem('token')
+    if (!token) return null
+    const parts = token.split('.')
+    if (parts.length < 2) return null
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const payload = JSON.parse(atob(padded))
+    return payload?.sub ? String(payload.sub) : null
+  } catch {
+    return null
+  }
+}
+
+export function getUserScopedKey(baseKey) {
+  const uid = getCurrentUserIdFromToken()
+  return uid ? `${baseKey}_${uid}` : null
+}
+
+function cleanLegacySharedStorage() {
+  try {
+    // Remove old unscoped keys so photos from earlier sessions never leak across accounts
+    localStorage.removeItem('facewise_saved_looks')
+    localStorage.removeItem('facewise_orders')
+  } catch {
+    // ignore
+  }
+}
 
 /**
  * Capture horizontally mirrored (natural self-view) Before & After images
@@ -31,8 +65,11 @@ export function captureMirroredImages(video, canvas) {
 }
 
 function readLocalLooks() {
+  cleanLegacySharedStorage()
+  const key = getUserScopedKey(STORAGE_PREFIX)
+  if (!key) return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(key)
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed : []
   } catch {
@@ -41,26 +78,37 @@ function readLocalLooks() {
 }
 
 function writeLocalLooks(list) {
+  const key = getUserScopedKey(STORAGE_PREFIX)
+  if (!key) return
   let trimmed = list.slice(0, MAX_LOCAL_LOOKS)
   while (trimmed.length > 0) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed))
+      localStorage.setItem(key, JSON.stringify(trimmed))
       return
     } catch {
-      // Drop oldest entry if localStorage quota is tight
       trimmed = trimmed.slice(0, trimmed.length - 1)
     }
+  }
+  try {
+    localStorage.setItem(key, JSON.stringify([]))
+  } catch {
+    // ignore
   }
 }
 
 /**
- * Save captured Makeup or Haircut photo to both localStorage and MongoDB (/looks).
+ * Save captured Makeup or Haircut photo strictly under the logged-in user's account
+ * (both user-scoped localStorage and MongoDB /looks).
  */
 export async function saveLookSnapshot(payload) {
+  const uid = getCurrentUserIdFromToken()
+  if (!uid) return null
+
   const clientId = `look_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   const entry = {
     id: clientId,
     client_id: clientId,
+    user_id: uid,
     category: payload.category,
     title: payload.title,
     occasion: payload.occasion || null,
@@ -95,16 +143,19 @@ export async function saveLookSnapshot(payload) {
       return { ...entry, id: res.data.id, synced: true }
     }
   } catch {
-    // Offline/DB fallback safely handled by localStorage
+    // Offline fallback stays strictly scoped to uid
   }
   return { ...entry, synced: false }
 }
 
 /**
- * Fetch saved looks from MongoDB and merge cleanly with localStorage fallback.
+ * Fetch saved looks strictly for the currently authenticated user.
  */
 export async function fetchSavedLooks() {
-  const local = readLocalLooks()
+  const uid = getCurrentUserIdFromToken()
+  if (!uid) return []
+
+  const local = readLocalLooks().filter((item) => !item.user_id || item.user_id === uid)
   try {
     const res = await api.get('/looks')
     const remote = Array.isArray(res.data) ? res.data : []
@@ -126,7 +177,7 @@ export async function fetchSavedLooks() {
 }
 
 /**
- * Delete a saved look from localStorage and backend.
+ * Delete a saved look from the current user's localStorage and backend.
  */
 export async function deleteSavedLook(look) {
   const targetKey = look.client_id || look.id

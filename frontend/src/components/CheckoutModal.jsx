@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCart } from '../services/CartContext'
+import { getUserScopedKey } from '../services/savedLooks'
 import api from '../services/api'
 
 export default function CheckoutModal() {
@@ -142,9 +143,12 @@ export default function CheckoutModal() {
       const savedOrder = res.data
       setConfirmedOrder(savedOrder)
 
-      // 2. Also keep a copy in localStorage for instant offline access
-      const localOrders = JSON.parse(localStorage.getItem('facewise_orders') || '[]')
-      localStorage.setItem('facewise_orders', JSON.stringify([savedOrder, ...localOrders]))
+      // 2. Also keep a user-scoped copy in localStorage for instant offline access
+      const ordKey = getUserScopedKey('facewise_orders')
+      if (ordKey) {
+        const localOrders = JSON.parse(localStorage.getItem(ordKey) || '[]')
+        localStorage.setItem(ordKey, JSON.stringify([savedOrder, ...localOrders]))
+      }
 
       clearCart()
       setRazorpayModal(null)
@@ -166,8 +170,11 @@ export default function CheckoutModal() {
         estimated_delivery: '3-5 Business Days',
       }
       setConfirmedOrder(fallbackOrder)
-      const localOrders = JSON.parse(localStorage.getItem('facewise_orders') || '[]')
-      localStorage.setItem('facewise_orders', JSON.stringify([fallbackOrder, ...localOrders]))
+      const ordKey = getUserScopedKey('facewise_orders')
+      if (ordKey) {
+        const localOrders = JSON.parse(localStorage.getItem(ordKey) || '[]')
+        localStorage.setItem(ordKey, JSON.stringify([fallbackOrder, ...localOrders]))
+      }
       clearCart()
       setRazorpayModal(null)
       setStep('confirmed')

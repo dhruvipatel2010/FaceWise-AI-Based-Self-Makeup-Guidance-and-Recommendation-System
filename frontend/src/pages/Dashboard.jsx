@@ -1,7 +1,8 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../services/api'
-import { fetchSavedLooks, deleteSavedLook, downloadLookImage } from '../services/savedLooks'
+import { useAuth } from '../services/AuthContext'
+import { fetchSavedLooks, deleteSavedLook, downloadLookImage, getUserScopedKey } from '../services/savedLooks'
 
 function SavedLookCard({ look, onDelete }) {
   const [showBefore, setShowBefore] = useState(false)
@@ -160,6 +161,7 @@ function SavedLookCard({ look, onDelete }) {
 }
 
 export default function Dashboard() {
+  const { token } = useAuth()
   const [me, setMe] = useState(null)
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
@@ -169,6 +171,11 @@ export default function Dashboard() {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    setSavedLooks([])
+    setOrders([])
+    setLoadingOrders(true)
+    setLoadingLooks(true)
+
     api
       .get('/auth/me')
       .then((res) => setMe(res.data))
@@ -179,7 +186,8 @@ export default function Dashboard() {
       .then((res) => setOrders(res.data))
       .catch(() => {
         try {
-          setOrders(JSON.parse(localStorage.getItem('facewise_orders') || '[]'))
+          const ordKey = getUserScopedKey('facewise_orders')
+          setOrders(ordKey ? JSON.parse(localStorage.getItem(ordKey) || '[]') : [])
         } catch {
           setOrders([])
         }
@@ -189,7 +197,7 @@ export default function Dashboard() {
     fetchSavedLooks()
       .then((list) => setSavedLooks(list))
       .finally(() => setLoadingLooks(false))
-  }, [])
+  }, [token])
 
   async function handleDeleteLook(look) {
     setSavedLooks((prev) =>

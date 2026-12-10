@@ -1,26 +1,39 @@
 import { createContext, useContext, useState, useEffect } from 'react'
+import { useAuth } from './AuthContext'
+import { getUserScopedKey } from './savedLooks'
 
 const CartContext = createContext(null)
 
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState(() => {
-    try {
-      const saved = localStorage.getItem('facewise_cart')
-      return saved ? JSON.parse(saved) : []
-    } catch {
-      return []
-    }
-  })
+  const { token } = useAuth()
+  const [cart, setCart] = useState([])
   const [isCartOpen, setIsCartOpen] = useState(false)
   const [lastAdded, setLastAdded] = useState(null)
 
+  // Reload cart whenever logged-in user changes (or clear on logout)
   useEffect(() => {
+    const key = getUserScopedKey('facewise_cart')
+    if (!key) {
+      setCart([])
+      return
+    }
     try {
-      localStorage.setItem('facewise_cart', JSON.stringify(cart))
+      const saved = localStorage.getItem(key)
+      setCart(saved ? JSON.parse(saved) : [])
+    } catch {
+      setCart([])
+    }
+  }, [token])
+
+  useEffect(() => {
+    const key = getUserScopedKey('facewise_cart')
+    if (!key) return
+    try {
+      localStorage.setItem(key, JSON.stringify(cart))
     } catch (e) {
       console.warn('Could not save cart to localStorage', e)
     }
-  }, [cart])
+  }, [cart, token])
 
   function addToCart(product, quantity = 1) {
     if (!product) return
@@ -76,6 +89,8 @@ export function CartProvider({ children }) {
   function clearCart() {
     setCart([])
     try {
+      const key = getUserScopedKey('facewise_cart')
+      if (key) localStorage.removeItem(key)
       localStorage.removeItem('facewise_cart')
     } catch (e) {
       // ignore
