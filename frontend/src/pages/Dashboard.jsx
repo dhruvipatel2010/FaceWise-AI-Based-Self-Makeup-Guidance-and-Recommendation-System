@@ -220,7 +220,7 @@ export default function Dashboard() {
       <div className='pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-rose/10 blur-3xl'></div>
       <div className='pointer-events-none absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-lilac/30 blur-3xl'></div>
 
-      <main className='relative z-10 w-full px-4 sm:px-6 md:px-10 py-8'>
+      <main className='relative z-10 w-full px-3 sm:px-5 md:px-6 py-6'>
         {/* Header */}
         <div className='flex flex-wrap items-end justify-between gap-4 border-b border-plum/10 pb-6'>
           <div>

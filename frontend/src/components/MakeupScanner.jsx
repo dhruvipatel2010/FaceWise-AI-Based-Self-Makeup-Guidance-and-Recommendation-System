@@ -68,11 +68,35 @@ export default function MakeupScanner({ onDetected }) {
   const [mlMakeupResult, setMlMakeupResult] = useState(null)
   const [mlLoading, setMlLoading] = useState(false)
 
-  // Snapshot / Before-After & Saved Status
+  // Snapshot / Before-After & Fullscreen
+  const viewportRef = useRef(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [searchParams] = useSearchParams()
   const [capturedPhoto, setCapturedPhoto] = useState(null)
   const [showOriginal, setShowOriginal] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
+
+  function toggleFullscreen() {
+    if (!isFullscreen) {
+      if (viewportRef.current?.requestFullscreen) {
+        viewportRef.current.requestFullscreen().catch(() => setIsFullscreen(true))
+      } else {
+        setIsFullscreen(true)
+      }
+    } else {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => setIsFullscreen(false))
+      } else {
+        setIsFullscreen(false)
+      }
+    }
+  }
 
   const currentToneKey = skinInfo.tone || 'Medium'
   const currentUndertone = skinInfo.undertone || 'Neutral'
@@ -453,6 +477,12 @@ export default function MakeupScanner({ onDetected }) {
                     📸 Take Photo
                   </button>
                   <button
+                    onClick={toggleFullscreen}
+                    className='min-h-10 rounded-full border border-white/40 px-4 text-xs font-bold text-white hover:bg-white/15 transition'
+                  >
+                    {isFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen'}
+                  </button>
+                  <button
                     onClick={() => setTryOn(!tryOn)}
                     className={
                       'min-h-10 rounded-full px-4 text-xs font-bold transition border ' +
@@ -573,7 +603,32 @@ export default function MakeupScanner({ onDetected }) {
         ══════════════════════════════════════════════════════════════ */}
         <div className='grid gap-6 p-6 md:grid-cols-12'>
           {/* Camera / Snapshot Viewport */}
-          <div className='relative aspect-video w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'>
+          <div
+            ref={viewportRef}
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-[70] h-screen w-screen bg-black overflow-hidden'
+                : 'relative min-h-[440px] lg:min-h-[540px] w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'
+            }
+          >
+            {isFullscreen && (
+              <div className='absolute top-4 right-4 z-20 flex items-center gap-2'>
+                {active && !capturedPhoto && (
+                  <button
+                    onClick={capturePhoto}
+                    className='rounded-full bg-rose px-4 py-2 text-xs font-bold text-white shadow-lg hover:opacity-95 transition'
+                  >
+                    📸 Take Photo
+                  </button>
+                )}
+                <button
+                  onClick={toggleFullscreen}
+                  className='rounded-full bg-black/70 border border-white/25 px-4 py-2 text-xs font-bold text-white backdrop-blur hover:bg-black transition'
+                >
+                  ✕ Exit Full Screen
+                </button>
+              </div>
+            )}
             <video
               ref={videoRef}
               playsInline

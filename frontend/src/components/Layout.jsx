@@ -24,7 +24,7 @@ export default function Layout() {
 
       {/* Aesthetic Luxury Beauty Footer (Full-Screen Responsive) */}
       <footer className='w-full border-t border-plum/10 bg-white py-10 mt-16'>
-        <div className='w-full px-4 sm:px-6 md:px-10'>
+        <div className='w-full px-3 sm:px-5 md:px-6'>
           <div className='flex flex-wrap items-center justify-between gap-6'>
             <div>
               <div className='flex items-center gap-2'>

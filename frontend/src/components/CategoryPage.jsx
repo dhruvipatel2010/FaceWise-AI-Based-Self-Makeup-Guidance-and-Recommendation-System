@@ -106,7 +106,7 @@ export default function CategoryPage({ category, title, intro, scanner, detected
           }}
         />
 
-        <div className="relative z-10 w-full px-4 sm:px-8 md:px-14 lg:px-20 py-10 md:py-14">
+        <div className="relative z-10 w-full px-3 sm:px-5 md:px-6 py-8 md:py-10">
           {/* Breadcrumb badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 backdrop-blur-sm mb-5">
             <span className="h-2 w-2 rounded-full bg-rose animate-pulse" />
@@ -160,7 +160,7 @@ export default function CategoryPage({ category, title, intro, scanner, detected
           LIVE CAMERA SCANNER — Full-width on page-bg
       ═══════════════════════════════════════════════════════════════ */}
       {scanner && (
-        <div className="w-full bg-page px-4 sm:px-8 md:px-14 lg:px-20 py-8">
+        <div className="w-full bg-page px-3 sm:px-5 md:px-6 py-6">
           {scanner}
         </div>
       )}
@@ -169,7 +169,7 @@ export default function CategoryPage({ category, title, intro, scanner, detected
           PRODUCTS SECTION — Full-bleed with subtle gradient bg
       ═══════════════════════════════════════════════════════════════ */}
       <div className="w-full bg-gradient-to-b from-page via-lilac/20 to-page">
-        <div className="w-full px-4 sm:px-8 md:px-14 lg:px-20 py-10">
+        <div className="w-full px-3 sm:px-5 md:px-6 py-8">
 
           {/* Section header */}
           <div className="flex flex-wrap items-end justify-between gap-6 pb-6 border-b border-plum/10">

@@ -62,11 +62,35 @@ export default function HairScanner({ onFaceShapeDetected }) {
   const [hairScale, setHairScale] = useState(1.0)
   const [hairHeight, setHairHeight] = useState(0)
 
-  // Snapshot / Photo Mode & Saved Status
+  // Snapshot / Photo Mode & Fullscreen
+  const viewportRef = useRef(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [searchParams] = useSearchParams()
   const [capturedPhoto, setCapturedPhoto] = useState(null)
   const [showOriginal, setShowOriginal] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
+
+  function toggleFullscreen() {
+    if (!isFullscreen) {
+      if (viewportRef.current?.requestFullscreen) {
+        viewportRef.current.requestFullscreen().catch(() => setIsFullscreen(true))
+      } else {
+        setIsFullscreen(true)
+      }
+    } else {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => setIsFullscreen(false))
+      } else {
+        setIsFullscreen(false)
+      }
+    }
+  }
 
   // Refs for requestAnimationFrame loop
   const stylingModeRef = useRef('real')
@@ -400,6 +424,12 @@ export default function HairScanner({ onFaceShapeDetected }) {
                 📸 Take Salon Photo
               </button>
               <button
+                onClick={toggleFullscreen}
+                className='min-h-10 rounded-full border border-plum/30 bg-page px-4 text-xs font-bold text-plum hover:bg-plum hover:text-white transition'
+              >
+                {isFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen'}
+              </button>
+              <button
                 onClick={stopCamera}
                 className='min-h-10 rounded-full border border-plum/30 px-4 text-xs font-semibold hover:bg-plum hover:text-white transition'
               >
@@ -416,7 +446,32 @@ export default function HairScanner({ onFaceShapeDetected }) {
       {/* ── Camera Viewport & AI Guidance Grid ──────────────────────── */}
       <div className='mt-6 grid gap-6 md:grid-cols-12'>
         {/* Left: Camera / Photo Viewport (md:col-span-7) */}
-        <div className='relative aspect-video w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'>
+        <div
+          ref={viewportRef}
+          className={
+            isFullscreen
+              ? 'fixed inset-0 z-[70] h-screen w-screen bg-black overflow-hidden'
+              : 'relative min-h-[440px] lg:min-h-[540px] w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'
+          }
+        >
+          {isFullscreen && (
+            <div className='absolute top-4 right-4 z-20 flex items-center gap-2'>
+              {active && !capturedPhoto && (
+                <button
+                  onClick={capturePhoto}
+                  className='rounded-full bg-rose px-4 py-2 text-xs font-bold text-white shadow-lg hover:opacity-95 transition'
+                >
+                  📸 Take Salon Photo
+                </button>
+              )}
+              <button
+                onClick={toggleFullscreen}
+                className='rounded-full bg-black/70 border border-white/25 px-4 py-2 text-xs font-bold text-white backdrop-blur hover:bg-black transition'
+              >
+                ✕ Exit Full Screen
+              </button>
+            </div>
+          )}
           {/* Live Video Elements */}
           <video
             ref={videoRef}

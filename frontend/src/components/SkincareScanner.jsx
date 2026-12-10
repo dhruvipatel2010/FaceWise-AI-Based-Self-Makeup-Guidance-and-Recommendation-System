@@ -15,6 +15,8 @@ export default function SkincareScanner({ onSkinAnalyzed }) {
   const rafRef = useRef(0)
   const lastAnalyzedAt = useRef(0)
 
+  const viewportRef = useRef(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [active, setActive] = useState(false)
   const [loading, setLoading] = useState(false)
   const [status, setStatus] = useState('')
@@ -22,6 +24,28 @@ export default function SkincareScanner({ onSkinAnalyzed }) {
   const [skinData, setSkinData] = useState(null)
   const [showZones, setShowZones] = useState(true)
   const [concern, setConcern] = useState('Hydration & Glow')
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
+
+  function toggleFullscreen() {
+    if (!isFullscreen) {
+      if (viewportRef.current?.requestFullscreen) {
+        viewportRef.current.requestFullscreen().catch(() => setIsFullscreen(true))
+      } else {
+        setIsFullscreen(true)
+      }
+    } else {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => setIsFullscreen(false))
+      } else {
+        setIsFullscreen(false)
+      }
+    }
+  }
 
   const CONCERNS = ['Hydration & Glow', 'Acne & Blemish', 'Anti-Aging', 'Dark Spots', 'Oil Control']
 
@@ -182,6 +206,12 @@ export default function SkincareScanner({ onSkinAnalyzed }) {
                 {showZones ? 'Hide Zones' : 'Show Zones'}
               </button>
               <button
+                onClick={toggleFullscreen}
+                className='min-h-10 rounded-full border border-plum/20 bg-page px-4 text-sm font-semibold text-plum hover:bg-plum hover:text-white transition'
+              >
+                {isFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen'}
+              </button>
+              <button
                 onClick={stopCamera}
                 className='min-h-10 rounded-full border border-plum/30 px-5 text-sm font-semibold hover:bg-plum hover:text-white transition'
               >
@@ -198,7 +228,22 @@ export default function SkincareScanner({ onSkinAnalyzed }) {
       {/* Camera Viewport & Metrics Grid - ALWAYS IN DOM so videoRef is never null */}
       <div className='mt-6 grid gap-6 md:grid-cols-12'>
         {/* Camera Viewport */}
-        <div className='relative aspect-video w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'>
+        <div
+          ref={viewportRef}
+          className={
+            isFullscreen
+              ? 'fixed inset-0 z-[70] h-screen w-screen bg-black overflow-hidden'
+              : 'relative min-h-[440px] lg:min-h-[540px] w-full overflow-hidden rounded-2xl bg-lilac md:col-span-7'
+          }
+        >
+          {isFullscreen && (
+            <button
+              onClick={toggleFullscreen}
+              className='absolute top-4 right-4 z-20 rounded-full bg-black/70 border border-white/25 px-4 py-2 text-xs font-bold text-white backdrop-blur hover:bg-black transition'
+            >
+              ✕ Exit Full Screen
+            </button>
+          )}
           <video
             ref={videoRef}
             playsInline

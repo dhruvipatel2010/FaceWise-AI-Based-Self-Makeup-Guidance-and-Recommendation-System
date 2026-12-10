@@ -49,7 +49,7 @@ export default function Home() {
         <div className='pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-rose/15 blur-3xl'></div>
         <div className='pointer-events-none absolute -top-10 right-10 h-80 w-80 rounded-full bg-plum/10 blur-3xl'></div>
 
-        <div className='w-full px-4 sm:px-6 md:px-10'>
+        <div className='w-full px-3 sm:px-5 md:px-6'>
           <div className='grid items-center gap-12 lg:grid-cols-12'>
             {/* Left Column: Headline & Action */}
             <div className='lg:col-span-7'>
@@ -160,7 +160,7 @@ export default function Home() {
 
       {/* ── Three Category Exploration Cards (Full-Width Responsive) ── */}
       <section className='py-16 md:py-24'>
-        <div className='w-full px-4 sm:px-6 md:px-10'>
+        <div className='w-full px-3 sm:px-5 md:px-6'>
           <div className='flex flex-wrap items-end justify-between gap-4'>
             <div>
               <span className='text-xs font-bold uppercase tracking-wider text-rose'>
@@ -222,7 +222,7 @@ export default function Home() {
 
       {/* ── 4-Step How It Works Section ────────────────────────────── */}
       <section className='bg-lilac/40 border-t border-plum/10 py-16 md:py-24'>
-        <div className='w-full px-4 sm:px-6 md:px-10'>
+        <div className='w-full px-3 sm:px-5 md:px-6'>
           <div className='text-center'>
             <span className='text-xs font-bold uppercase tracking-wider text-rose'>
               Effortless Workflow
