@@ -534,6 +534,11 @@ export default function Dashboard() {
                         <p className='mt-2 text-plum/70'>
                           <strong>Payment Method:</strong> {ord.payment_method} ({ord.payment_status || 'Paid'})
                         </p>
+                        {ord.razorpay_payment_id && (
+                          <p className='mt-1 font-mono text-[10px] text-emerald-700 font-semibold'>
+                            Razorpay ID: {ord.razorpay_payment_id}
+                          </p>
+                        )}
                       </div>
 
                       <div className='border-t border-plum/10 pt-2 flex items-center justify-between text-[11px] text-plum/60'>
