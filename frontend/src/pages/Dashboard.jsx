@@ -1,37 +1,210 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../services/api'
+import { fetchSavedLooks, deleteSavedLook, downloadLookImage } from '../services/savedLooks'
+
+function SavedLookCard({ look, onDelete }) {
+  const [showBefore, setShowBefore] = useState(false)
+  const isMakeup = look.category === 'makeup'
+  const activeImg = showBefore ? (look.before_image || look.after_image) : look.after_image
+
+  // Build deep-link URL so user can reuse this exact makeup/haircut look later
+  const reuseUrl = useMemo(() => {
+    const d = look.details || {}
+    if (isMakeup) {
+      const p = new URLSearchParams()
+      if (look.occasion) p.set('occasion', look.occasion)
+      if (d.lip) p.set('lip', d.lip)
+      if (d.blush) p.set('blush', d.blush)
+      if (d.shadow) p.set('shadow', d.shadow)
+      if (d.finish) p.set('finish', d.finish)
+      if (d.liner) p.set('liner', d.liner)
+      return `/makeup?${p.toString()}`
+    }
+    const p = new URLSearchParams()
+    if (d.cut) p.set('cut', d.cut)
+    if (d.color) p.set('color', d.color)
+    if (d.mode) p.set('mode', d.mode)
+    return `/hairdressing?${p.toString()}`
+  }, [look, isMakeup])
+
+  const formattedDate = look.created_at
+    ? new Date(look.created_at).toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Just now'
+
+  const fileSlug = (look.title || 'look').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+
+  return (
+    <div className='group flex flex-col justify-between overflow-hidden rounded-3xl border border-plum/10 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-rose/30 hover:shadow-lg'>
+      {/* Photo Preview with Before/After Toggle */}
+      <div className='relative aspect-4/3 w-full overflow-hidden bg-lilac'>
+        <img
+          src={activeImg}
+          alt={look.title}
+          className='h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]'
+        />
+
+        {/* Category Badge */}
+        <span
+          className={
+            'absolute top-3 left-3 rounded-full px-3 py-1 text-[10px] font-bold text-white shadow-xs backdrop-blur ' +
+            (isMakeup ? 'bg-rose/90' : 'bg-plum/90')
+          }
+        >
+          {isMakeup ? '💄 Makeup Look' : '💇 Haircut & Color'}
+        </span>
+
+        {/* Delete icon */}
+        <button
+          onClick={() => onDelete(look)}
+          title='Delete saved photo'
+          className='absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-xs text-white backdrop-blur hover:bg-rose transition'
+        >
+          ✕
+        </button>
+
+        {/* Before / After Switcher */}
+        {look.before_image && (
+          <div className='absolute bottom-2.5 left-1/2 -translate-x-1/2 flex rounded-full bg-plum/85 p-0.5 text-[10px] font-bold text-white backdrop-blur shadow-md'>
+            <button
+              onClick={() => setShowBefore(false)}
+              className={'rounded-full px-3 py-1 transition ' + (!showBefore ? 'bg-rose text-white' : 'text-white/75 hover:text-white')}
+            >
+              After
+            </button>
+            <button
+              onClick={() => setShowBefore(true)}
+              className={'rounded-full px-3 py-1 transition ' + (showBefore ? 'bg-white text-plum' : 'text-white/75 hover:text-white')}
+            >
+              Before
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Look Details & Actions */}
+      <div className='flex flex-1 flex-col justify-between p-4'>
+        <div>
+          <div className='flex items-center justify-between gap-2 text-[10px] text-plum/60 font-semibold'>
+            <span>📅 {formattedDate}</span>
+            {look.face_shape && (
+              <span className='rounded-full bg-lilac px-2 py-0.5 text-plum font-bold'>
+                {look.face_shape}
+              </span>
+            )}
+          </div>
+
+          <h4 className='mt-1.5 font-display text-base font-bold text-plum line-clamp-1'>
+            {look.title}
+          </h4>
+
+          {/* Tag Pills */}
+          <div className='mt-2 flex flex-wrap gap-1 text-[10px]'>
+            {look.skin_tone && (
+              <span className='rounded-md bg-page px-2 py-0.5 font-semibold text-plum/80'>
+                Tone: {look.skin_tone}
+              </span>
+            )}
+            {look.details?.occasion_label && (
+              <span className='rounded-md bg-rose/10 px-2 py-0.5 font-semibold text-rose'>
+                {look.details.occasion_label}
+              </span>
+            )}
+            {look.details?.shadow && (
+              <span className='rounded-md bg-page px-2 py-0.5 font-semibold text-plum/80'>
+                Eye: {look.details.shadow}
+              </span>
+            )}
+            {look.details?.blush && (
+              <span className='rounded-md bg-page px-2 py-0.5 font-semibold text-plum/80'>
+                Blush: {look.details.blush}
+              </span>
+            )}
+            {look.details?.cut && (
+              <span className='rounded-md bg-plum/10 px-2 py-0.5 font-semibold text-plum'>
+                Cut: {look.details.cut}
+              </span>
+            )}
+            {look.details?.color && (
+              <span className='rounded-md bg-rose/10 px-2 py-0.5 font-semibold text-rose'>
+                Color: {look.details.color}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Download & Reuse Buttons */}
+        <div className='mt-4 flex items-center gap-2 border-t border-plum/10 pt-3'>
+          <button
+            onClick={() => downloadLookImage(activeImg, `facewise-${look.category}-${fileSlug}.jpg`)}
+            className='flex-1 rounded-full bg-plum py-2 px-3 text-[11px] font-bold text-white shadow-xs hover:bg-plum/90 transition text-center'
+          >
+            ⬇️ Download
+          </button>
+          <Link
+            to={reuseUrl}
+            className='flex-1 rounded-full border-2 border-rose py-1.5 px-3 text-[11px] font-bold text-rose hover:bg-rose hover:text-white transition text-center'
+          >
+            ✨ Reuse Look
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function Dashboard() {
   const [me, setMe] = useState(null)
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
+  const [savedLooks, setSavedLooks] = useState([])
+  const [loadingLooks, setLoadingLooks] = useState(true)
+  const [lookFilter, setLookFilter] = useState('all')
   const [error, setError] = useState('')
 
   useEffect(() => {
-    // 1. Fetch user profile
     api
       .get('/auth/me')
       .then((res) => setMe(res.data))
       .catch(() => setError('Could not load your profile. Please log in again.'))
 
-    // 2. Fetch orders from API, fallback to localStorage if network delay
     api
       .get('/orders')
-      .then((res) => {
-        setOrders(res.data)
-      })
+      .then((res) => setOrders(res.data))
       .catch(() => {
-        // Fallback to local stored orders
         try {
-          const local = JSON.parse(localStorage.getItem('facewise_orders') || '[]')
-          setOrders(local)
+          setOrders(JSON.parse(localStorage.getItem('facewise_orders') || '[]'))
         } catch {
           setOrders([])
         }
       })
       .finally(() => setLoadingOrders(false))
+
+    fetchSavedLooks()
+      .then((list) => setSavedLooks(list))
+      .finally(() => setLoadingLooks(false))
   }, [])
+
+  async function handleDeleteLook(look) {
+    setSavedLooks((prev) =>
+      prev.filter((item) => item.id !== look.id && (!look.client_id || item.client_id !== look.client_id))
+    )
+    await deleteSavedLook(look)
+  }
+
+  const filteredLooks = useMemo(() => {
+    if (lookFilter === 'all') return savedLooks
+    return savedLooks.filter((l) => l.category === lookFilter)
+  }, [savedLooks, lookFilter])
+
+  const makeupCount = savedLooks.filter((l) => l.category === 'makeup').length
+  const hairCount = savedLooks.filter((l) => l.category === 'hair').length
 
   return (
     <div className='relative w-full overflow-hidden bg-page min-h-screen'>
@@ -48,7 +221,7 @@ export default function Dashboard() {
             </span>
             <h1 className='mt-1 font-display text-4xl md:text-5xl font-bold text-plum'>User Dashboard</h1>
             <p className='mt-1 text-sm text-plum/70'>
-              Manage your profile, view orders, and access your live on-device diagnostic history.
+              Manage your profile, download or reuse your saved Makeup & Haircut photos, and track your orders.
             </p>
           </div>
 
@@ -93,8 +266,8 @@ export default function Dashboard() {
                   </span>
                 </div>
                 <div className='flex items-center justify-between rounded-xl bg-page p-3'>
-                  <span className='text-plum/70 font-semibold'>Privacy Protection:</span>
-                  <span className='font-bold text-emerald-700'>✓ Client-Side AI</span>
+                  <span className='text-plum/70 font-semibold'>Saved Look Photos:</span>
+                  <span className='font-bold text-rose'>{savedLooks.length} Photos</span>
                 </div>
               </div>
             </div>
@@ -102,7 +275,7 @@ export default function Dashboard() {
             <div className='mt-6 rounded-2xl border border-rose/20 bg-rose/5 p-3.5 text-xs'>
               <p className='font-bold text-rose'>💡 Pro-Tip:</p>
               <p className='mt-1 text-plum/80 leading-relaxed text-[11px]'>
-                All camera vision streams remain strictly on your device. Video frames are never sent to external servers.
+                Every Makeup or Haircut snapshot you capture is automatically saved below so you can download or reuse it anytime!
               </p>
             </div>
           </div>
@@ -116,10 +289,10 @@ export default function Dashboard() {
               <div>
                 <span className='text-3xl'>💄</span>
                 <h4 className='mt-3 font-display text-lg font-bold text-plum group-hover:text-rose transition'>
-                  Makeup Studio
+                  Occasion Makeup
                 </h4>
                 <p className='mt-1 text-xs text-plum/60 leading-relaxed'>
-                  Test satin lipsticks and cheek contour angles live on camera.
+                  Wedding, Date, Party & Office makeup tailored by ML & Deep Learning.
                 </p>
               </div>
               <span className='mt-4 text-xs font-bold text-rose'>Launch Scanner →</span>
@@ -157,6 +330,83 @@ export default function Dashboard() {
               <span className='mt-4 text-xs font-bold text-rose'>Try Haircuts →</span>
             </Link>
           </div>
+        </div>
+
+        {/* ── Saved Makeup & Haircut Photos Gallery (with Download & Reuse) ── */}
+        <div className='mt-12 pt-8 border-t border-plum/10'>
+          <div className='flex flex-wrap items-center justify-between gap-4'>
+            <div>
+              <div className='flex items-center gap-2'>
+                <h2 className='font-display text-2xl md:text-3xl font-bold text-plum'>
+                  📸 My Saved Makeup & Haircut Photos
+                </h2>
+                <span className='rounded-full bg-rose/10 px-3 py-0.5 text-xs font-bold text-rose'>
+                  {savedLooks.length} Saved
+                </span>
+              </div>
+              <p className='text-xs md:text-sm text-plum/60 mt-1'>
+                Compare Before & After, download your favorite looks, or reopen them directly in the studio.
+              </p>
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className='flex flex-wrap items-center gap-2'>
+              {[
+                { key: 'all', label: `All (${savedLooks.length})` },
+                { key: 'makeup', label: `💄 Makeup (${makeupCount})` },
+                { key: 'hair', label: `💇 Haircuts (${hairCount})` },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setLookFilter(tab.key)}
+                  className={
+                    'rounded-full px-4 py-1.5 text-xs font-bold transition ' +
+                    (lookFilter === tab.key
+                      ? 'bg-plum text-white shadow-xs'
+                      : 'border border-plum/15 bg-white text-plum/75 hover:border-rose hover:text-rose')
+                  }
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loadingLooks ? (
+            <p className='mt-6 text-xs text-plum/70'>Loading your saved looks...</p>
+          ) : filteredLooks.length === 0 ? (
+            <div className='mt-6 rounded-3xl border border-plum/10 bg-white p-10 text-center'>
+              <span className='text-4xl'>📸</span>
+              <h4 className='mt-3 font-display text-lg font-bold text-plum'>No saved photos yet</h4>
+              <p className='mt-1 text-xs text-plum/60 max-w-md mx-auto'>
+                Open the Makeup or Hairdressing live camera and click <strong>"📸 Take Photo"</strong> — your makeover photo will automatically appear here with Download & Reuse buttons!
+              </p>
+              <div className='mt-5 flex flex-wrap justify-center gap-3'>
+                <Link
+                  to='/makeup'
+                  className='rounded-full bg-rose px-6 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-rose/95 transition'
+                >
+                  💄 Capture Makeup Look
+                </Link>
+                <Link
+                  to='/hairdressing'
+                  className='rounded-full bg-plum px-6 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-plum/90 transition'
+                >
+                  💇 Capture Haircut Look
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className='mt-6 grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
+              {filteredLooks.map((look) => (
+                <SavedLookCard
+                  key={look.id || look.client_id}
+                  look={look}
+                  onDelete={handleDeleteLook}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── My Orders & Delivery Tracking Section ─────────────────── */}

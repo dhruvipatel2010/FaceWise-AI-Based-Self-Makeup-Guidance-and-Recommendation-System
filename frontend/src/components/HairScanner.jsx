@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { FaceLandmarker, FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision'
 import { getFaceShape } from '../faceShape'
 import { sampleTone } from '../makeupOverlay'
+import { captureMirroredImages, saveLookSnapshot, downloadLookImage } from '../services/savedLooks'
 import {
   trimAndStyleRealHair,
   drawHaircut,
@@ -60,9 +62,11 @@ export default function HairScanner({ onFaceShapeDetected }) {
   const [hairScale, setHairScale] = useState(1.0)
   const [hairHeight, setHairHeight] = useState(0)
 
-  // Snapshot / Photo Mode
+  // Snapshot / Photo Mode & Saved Status
+  const [searchParams] = useSearchParams()
   const [capturedPhoto, setCapturedPhoto] = useState(null)
   const [showOriginal, setShowOriginal] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
 
   // Refs for requestAnimationFrame loop
   const stylingModeRef = useRef('real')
@@ -90,6 +94,25 @@ export default function HairScanner({ onFaceShapeDetected }) {
   useEffect(() => {
     fitOptionsRef.current = { scaleMultiplier: hairScale, nudgeY: hairHeight }
   }, [hairScale, hairHeight])
+
+  // Restore saved cut/color when arriving from Dashboard "Reuse Cut"
+  useEffect(() => {
+    const qCut = searchParams.get('cut')
+    const qColor = searchParams.get('color')
+    const qMode = searchParams.get('mode')
+    if (qCut && HAIRSTYLE_OPTIONS.some((s) => s.name === qCut)) {
+      setSelectedCut(qCut)
+      selectedCutRef.current = qCut
+    }
+    if (qColor && HAIR_COLORS_RGB[qColor] !== undefined) {
+      setSelectedColor(qColor)
+      selectedColorRef.current = qColor
+    }
+    if (qMode === 'real' || qMode === 'ar') {
+      setStylingMode(qMode)
+      stylingModeRef.current = qMode
+    }
+  }, [])
 
   // Recommended cuts for current shape
   const currentShapeKey = faceShape?.shape || 'Oval'
@@ -265,34 +288,38 @@ export default function HairScanner({ onFaceShapeDetected }) {
   }
 
   // ── High-Res Photo Capture & AI Salon Snapshot ────────────────────────────
-  function capturePhoto() {
+  async function capturePhoto() {
     const video = videoRef.current
     const canvas = canvasRef.current
     if (!video || !canvas) return
 
-    const w = video.videoWidth
-    const h = video.videoHeight
-
-    // 1. Capture clean original photo (Before)
-    const origCanvas = document.createElement('canvas')
-    origCanvas.width = w
-    origCanvas.height = h
-    const octx = origCanvas.getContext('2d')
-    octx.drawImage(video, 0, 0, w, h)
-    const beforeDataUrl = origCanvas.toDataURL('image/jpeg', 0.95)
-
-    // 2. Capture styled photo (After)
-    const styledDataUrl = canvas.toDataURL('image/png')
-
+    const imgs = captureMirroredImages(video, canvas)
     setCapturedPhoto({
-      before: beforeDataUrl,
-      after: styledDataUrl,
-      w,
-      h,
+      before: imgs.before,
+      after: imgs.after,
+      w: imgs.w,
+      h: imgs.h,
     })
+    setSavedNotice(false)
 
     // Stop video stream to freeze frame cleanly
     stopCamera()
+
+    await saveLookSnapshot({
+      category: 'hair',
+      title: `${selectedCut} · ${selectedColor}`,
+      occasion: stylingMode === 'real' ? 'Real Hair Salon' : 'AR Hairstyle Fit',
+      face_shape: currentShapeKey,
+      skin_tone: currentToneKey,
+      details: {
+        cut: selectedCut,
+        color: selectedColor,
+        mode: stylingMode,
+      },
+      before_image: imgs.before,
+      after_image: imgs.after,
+    })
+    setSavedNotice(true)
   }
 
   function resumeCamera() {
@@ -335,20 +362,32 @@ export default function HairScanner({ onFaceShapeDetected }) {
               {loading ? (status || 'Starting Camera...') : '📸 Start Live Hair Scan'}
             </button>
           ) : capturedPhoto ? (
-            <div className='flex items-center gap-2'>
+            <div className='flex flex-wrap items-center gap-2'>
+              {savedNotice && (
+                <Link
+                  to='/dashboard'
+                  className='min-h-10 inline-flex items-center rounded-full bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition'
+                >
+                  ✓ Saved to Dashboard →
+                </Link>
+              )}
               <button
                 onClick={resumeCamera}
                 className='min-h-10 rounded-full bg-rose px-5 text-xs font-bold text-white shadow-xs transition hover:opacity-90'
               >
                 🔄 Retake / Live Camera
               </button>
-              <a
-                href={capturedPhoto.after}
-                download={`facewise-${selectedCut.toLowerCase().replace(/\s+/g, '-')}.png`}
+              <button
+                onClick={() =>
+                  downloadLookImage(
+                    capturedPhoto.after,
+                    `facewise-hair-${selectedCut.toLowerCase().replace(/\s+/g, '-')}.jpg`
+                  )
+                }
                 className='min-h-10 inline-flex items-center rounded-full border border-plum/30 bg-page px-4 text-xs font-semibold text-plum hover:bg-plum hover:text-white transition'
               >
-                💾 Save Photo
-              </a>
+                ⬇️ Download Photo
+              </button>
             </div>
           ) : (
             <div className='flex flex-wrap items-center gap-2'>
@@ -396,7 +435,7 @@ export default function HairScanner({ onFaceShapeDetected }) {
               <img
                 src={showOriginal ? capturedPhoto.before : capturedPhoto.after}
                 alt='Salon Makeover'
-                className='h-full w-full object-cover -scale-x-100 transition-all duration-300'
+                className='h-full w-full object-cover transition-all duration-300'
               />
 
               {/* Before/After Toggle Pill */}

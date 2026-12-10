@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import api from '../services/api'
+import { captureMirroredImages, saveLookSnapshot, downloadLookImage } from '../services/savedLooks'
 import { getFaceShape } from '../faceShape'
 import {
   drawMakeup,
@@ -66,9 +68,11 @@ export default function MakeupScanner({ onDetected }) {
   const [mlMakeupResult, setMlMakeupResult] = useState(null)
   const [mlLoading, setMlLoading] = useState(false)
 
-  // Snapshot / Before-After
+  // Snapshot / Before-After & Saved Status
+  const [searchParams] = useSearchParams()
   const [capturedPhoto, setCapturedPhoto] = useState(null)
   const [showOriginal, setShowOriginal] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
 
   const currentToneKey = skinInfo.tone || 'Medium'
   const currentUndertone = skinInfo.undertone || 'Neutral'
@@ -171,9 +175,44 @@ export default function MakeupScanner({ onDetected }) {
     }
   }
 
-  // Trigger initial ML/Kaggle dataset preview on mount or occasion change
+  // Restore saved look parameters when arriving from Dashboard "Reuse Look"
   useEffect(() => {
-    runBackendMlAnalysis(selectedOccasion, currentShapeKey, skinInfo.rgb, faceShape?.ratio || 1.32)
+    const qOcc = searchParams.get('occasion')
+    const qLip = searchParams.get('lip')
+    const qBlush = searchParams.get('blush')
+    const qShadow = searchParams.get('shadow')
+    const qFinish = searchParams.get('finish')
+    const qLiner = searchParams.get('liner')
+
+    if (qOcc && OCCASION_PROFILES.some((o) => o.id === qOcc)) {
+      setSelectedOccasion(qOcc)
+      occasionRef.current = qOcc
+      setAutoFaceAdapt(false)
+      autoAdaptRef.current = false
+      const plan = getOccasionMakeupPlan(qOcc, currentShapeKey, currentToneKey, currentUndertone)
+      applyPlanToRender(plan)
+    }
+    if (qLip && LIP_COLORS[qLip]) {
+      setSelectedLip(qLip)
+      lipRef.current = LIP_COLORS[qLip]
+    }
+    if (qBlush && BLUSH_COLORS[qBlush]) {
+      setSelectedBlush(qBlush)
+      blushRef.current = BLUSH_COLORS[qBlush]
+    }
+    if (qShadow && EYESHADOW_PALETTES[qShadow]) {
+      setSelectedShadow(qShadow)
+      shadowNameRef.current = qShadow
+    }
+    if (qFinish) {
+      setFinish(qFinish)
+      finishRef.current = qFinish
+    }
+    if (qLiner) {
+      setLinerStyle(qLiner)
+      linerRef.current = qLiner
+    }
+    runBackendMlAnalysis(qOcc || selectedOccasion, currentShapeKey, skinInfo.rgb, faceShape?.ratio || 1.32)
   }, [])
 
   async function startCamera() {
@@ -298,23 +337,35 @@ export default function MakeupScanner({ onDetected }) {
     rafRef.current = requestAnimationFrame(loop)
   }
 
-  function capturePhoto() {
+  async function capturePhoto() {
     const video = videoRef.current
     const canvas = canvasRef.current
     if (!video || !canvas) return
 
-    const w = video.videoWidth
-    const h = video.videoHeight
-    const origCanvas = document.createElement('canvas')
-    origCanvas.width = w
-    origCanvas.height = h
-    origCanvas.getContext('2d').drawImage(video, 0, 0, w, h)
-
-    setCapturedPhoto({
-      before: origCanvas.toDataURL('image/jpeg', 0.95),
-      after: canvas.toDataURL('image/png'),
-    })
+    const imgs = captureMirroredImages(video, canvas)
+    setCapturedPhoto({ before: imgs.before, after: imgs.after })
+    setSavedNotice(false)
     stopCamera()
+
+    const occLabel = occasionPlan.occasion.label
+    await saveLookSnapshot({
+      category: 'makeup',
+      title: `${occLabel} · ${selectedLip}`,
+      occasion: selectedOccasion,
+      face_shape: currentShapeKey,
+      skin_tone: `${currentToneKey} (${currentUndertone})`,
+      details: {
+        occasion_label: occLabel,
+        lip: selectedLip,
+        blush: selectedBlush,
+        shadow: selectedShadow,
+        finish,
+        liner: linerStyle,
+      },
+      before_image: imgs.before,
+      after_image: imgs.after,
+    })
+    setSavedNotice(true)
   }
 
   function resumeCamera() {
@@ -366,20 +417,32 @@ export default function MakeupScanner({ onDetected }) {
                   {loading ? (status || 'Starting...') : '💄 Start Live Occasion Scan'}
                 </button>
               ) : capturedPhoto ? (
-                <div className='flex items-center gap-2'>
+                <div className='flex flex-wrap items-center gap-2'>
+                  {savedNotice && (
+                    <Link
+                      to='/dashboard'
+                      className='min-h-10 inline-flex items-center rounded-full bg-emerald-500/90 px-4 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition'
+                    >
+                      ✓ Saved to Dashboard →
+                    </Link>
+                  )}
                   <button
                     onClick={resumeCamera}
                     className='min-h-10 rounded-full bg-white px-5 text-xs font-bold text-plum shadow-xs transition hover:bg-white/90'
                   >
                     🔄 Retake
                   </button>
-                  <a
-                    href={capturedPhoto.after}
-                    download={`facewise-${selectedOccasion}-${selectedLip.toLowerCase().replace(/\s+/g, '-')}.png`}
+                  <button
+                    onClick={() =>
+                      downloadLookImage(
+                        capturedPhoto.after,
+                        `facewise-${selectedOccasion}-${selectedLip.toLowerCase().replace(/\s+/g, '-')}.jpg`
+                      )
+                    }
                     className='min-h-10 inline-flex items-center rounded-full border border-white/40 px-4 text-xs font-bold text-white hover:bg-white/15 transition'
                   >
-                    💾 Save Look
-                  </a>
+                    ⬇️ Download Photo
+                  </button>
                 </div>
               ) : (
                 <div className='flex flex-wrap gap-2'>
@@ -527,7 +590,7 @@ export default function MakeupScanner({ onDetected }) {
                 <img
                   src={showOriginal ? capturedPhoto.before : capturedPhoto.after}
                   alt='Makeup Look'
-                  className='h-full w-full -scale-x-100 object-cover transition-all duration-300'
+                  className='h-full w-full object-cover transition-all duration-300'
                 />
                 <div className='absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center rounded-full bg-plum/90 p-1 text-xs font-bold text-white shadow-lg backdrop-blur'>
                   <button
